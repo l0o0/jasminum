@@ -1,3 +1,7 @@
+import {
+  registerCitationTitleBrackets,
+  unregisterCitationTitleBrackets,
+} from "./modules/citationTitleBrackets";
 import { stopOutlineFollowing } from "./modules/outline/follow";
 import { MetadataTask } from "./modules/metadata/task";
 import { config } from "../package.json";
@@ -40,6 +44,7 @@ async function onStartup() {
   initPrefs();
 
   registerNotifiers();
+  registerCitationTitleBrackets();
 
   registerMenu();
   registerTab();
@@ -69,6 +74,7 @@ async function onMainWindowLoad(win: Window): Promise<void> {
 }
 
 function onShutdown(): void {
+  unregisterCitationTitleBrackets();
   stopOutlineFollowing();
   stopOutlineTasks();
   for (const task of addon.taskRunner.tasks)

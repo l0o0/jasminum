@@ -4,6 +4,7 @@ pref("translatorsMended", false);
 /* tools */
 pref("autoSplitName", false);
 pref("splitEnName", false);
+pref("formatCitationTitleBrackets", false);
 pref("language", "zh");
 /* retrieve metadata */
 pref("autoUpdateMetadata", true);
