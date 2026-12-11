@@ -21,8 +21,10 @@ const closingQuote: Record<string, string> = {
   "«": "»",
   "‹": "›",
 };
+// Quoted runs of symbols are examples of the characters themselves. Exclude
+// quote delimiters from the run so adjacent examples are matched separately.
 const quotedMarks =
-  /([“‘「『"'«‹])\s*[《》〈〉](?:[\s、，,；;／/]*[《》〈〉])*\s*([”’」』"'»›])/gu;
+  /([“‘「『"'«‹])[^\p{L}\p{M}\p{N}“”‘’「」『』"'«»‹›]+([”’」』"'»›])/gu;
 const mask = (s: string) => " ".repeat(s.length);
 
 function formatTitle(text: string, insideDoubleMarks: boolean) {
@@ -135,6 +137,26 @@ function insideDoubleMarks(queue: Queue, token: Token): boolean {
   return false;
 }
 
+function isChineseTitle(text: string, variable: string, languages: string[]) {
+  // citeStart appends the style fallback after the item language (if set).
+  // For multilingual fields the transform prepends the rendered field language.
+  // container-title-short is an ordinary field in citeproc-js.
+  const [primary, fallback] = languages;
+  const hasItemLanguage =
+    languages.length >= (variable === "container-title-short" ? 2 : 3);
+  const explicitFieldLanguage =
+    languages.length === 2 &&
+    primary.split(/[-_]/)[0].toLowerCase() !==
+      fallback.split(/[-_]/)[0].toLowerCase();
+  if (hasItemLanguage || explicitFieldLanguage)
+    return /^zh(?:[-_]|$)/i.test(primary);
+  const visible = text.replace(inlineTag, "");
+  return (
+    /\p{Unified_Ideograph}/u.test(visible) &&
+    !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(visible)
+  );
+}
+
 let removePatch: (() => void) | undefined;
 function enablePatch() {
   const queue: Queue | undefined =
@@ -152,9 +174,10 @@ function enablePatch() {
     if (
       typeof text === "string" &&
       /[《〈]/.test(text) &&
-      token?.variables?.some((v) => titleVariables.has(v)) &&
+      token?.variables?.[0] &&
+      titleVariables.has(token.variables[0]) &&
       ["citation", "bibliography"].includes(self.state.tmp.area) &&
-      /^zh(?:[-_]|$)/i.test(self.state.tmp.lang_array?.[0]) &&
+      isChineseTitle(text, token.variables[0], self.state.tmp.lang_array) &&
       self.current?.mystack &&
       self.state.cslXml?.dataObj &&
       supportsTitleContext(self.state.cslXml.dataObj)

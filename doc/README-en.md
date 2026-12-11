@@ -94,7 +94,7 @@ Closing the task window clears its task list and stops outline recognition. Revi
 
 - Download or update [Chinese translators](https://github.com/l0o0/translators_CN) from Jasminum settings to support capturing publications from websites.
 - Download community-maintained [Chinese citation styles](https://github.com/zotero-chinese/styles).
-- Under **Tools** in Jasminum settings, enable **Adjust book title marks in Chinese titles when formatting references**, then refresh citations. For example, `论〈民法典〉的适用` renders as `《论〈民法典〉的适用》` in the multilingual *Manual of Legal Citation* and as `论《民法典》的适用` in a GB/T 7714 bibliography without enclosing title marks. This option is off by default and preserves library titles.
+- Under **Tools** in Jasminum settings, enable **Adjust book title marks in Chinese titles when formatting references**, then refresh citations. For example, `论〈民法典〉的适用` renders as `《论〈民法典〉的适用》` in the multilingual *Manual of Legal Citation* and as `论《民法典》的适用` in a GB/T 7714 bibliography without enclosing title marks. This option is off by default and preserves library titles. For untagged items, it checks for Han characters without kana or Hangul. Set the language explicitly for Japanese titles written entirely in kanji.
 - Use utilities for setting language and splitting or merging Chinese names.
 
 ## Troubleshooting and feedback

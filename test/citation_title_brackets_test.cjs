@@ -43,7 +43,7 @@ function setup(enabled = true) {
   vm.runInNewContext(compiled, ctx);
   const receiver = {
     state: {
-      tmp: { area: "citation", lang_array: ["zh-CN"] },
+      tmp: { area: "citation", lang_array: ["zh", "zh", "en-US"] },
       cslXml: { dataObj: { name: "style", attrs: {}, children: [] } },
     },
     current: { mystack: [] },
@@ -87,7 +87,7 @@ test("nest balanced book titles only when the style supplies the outer marks", (
     render("《甲》", { ...title, variables: ["publisher"] }),
     "《甲》",
   );
-  receiver.state.tmp.lang_array = ["ja", "zh-CN"];
+  receiver.state.tmp.lang_array = ["ja", "ja", "zh-CN"];
   assert.equal(render("《甲》"), "《甲》");
 });
 
@@ -178,6 +178,47 @@ test("leave literal or layout-level bookends and unbalanced input alone", () => 
     assert.equal(render("论〈甲〉", bare), "论〈甲〉");
   }
 });
+test("use the untagged title rather than the style default; respect explicit language", () => {
+  const { registerCitationTitleBrackets, receiver, render, title } = setup();
+  registerCitationTitleBrackets();
+  const bare = { ...title, strings: {} };
+  for (const lang of [
+    ["en", "en-US"],
+    ["zh", "zh-CN"],
+  ]) {
+    receiver.state.tmp.lang_array = lang;
+    assert.equal(render("论〈民法典〉的适用", bare), "论《民法典》的适用");
+    assert.equal(render("判例〈民法〉の研究", bare), "判例〈民法〉の研究");
+    assert.equal(render("한국 〈民法〉", bare), "한국 〈民法〉");
+    assert.equal(render("On 〈H〉", bare), "On 〈H〉");
+  }
+  receiver.state.tmp.lang_array = ["ja", "ja", "zh-CN"];
+  assert.equal(render("判例〈民法〉", bare), "判例〈民法〉");
+});
+test("preserve quoted punctuation examples with arbitrary separators in both directions", () => {
+  const { registerCitationTitleBrackets, render, title } = setup();
+  registerCitationTitleBrackets();
+  for (const punctuation of [
+    "：",
+    ":",
+    "、",
+    "…",
+    "·",
+    "—",
+    "，",
+    "§",
+    "；",
+    " / ",
+  ]) {
+    const sample = "“《" + punctuation + "》”";
+    assert.equal(render("评《甲》与" + sample), "评〈甲〉与" + sample);
+    assert.equal(
+      render("评〈甲〉与" + sample, { ...title, strings: {} }),
+      "评《甲》与" + sample,
+    );
+  }
+});
+
 test("toggle immediately and remove the preference observer on shutdown", () => {
   const {
     queue,
