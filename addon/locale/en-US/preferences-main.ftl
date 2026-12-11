@@ -97,6 +97,8 @@ outline-desc =
 
 # Tool Settings
 pref-group-tools = Tool Settings
+label-format-citation-title-brackets =
+  .label = Adjust book title marks in Chinese titles when formatting references
 label-auto-split-name =
   .label = Automatically split first name and last name when adding new items
 label-split-en-name = 

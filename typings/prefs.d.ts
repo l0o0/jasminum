@@ -11,6 +11,7 @@ declare namespace _ZoteroTypes {
       "translatorsMended": boolean;
       "autoSplitName": boolean;
       "splitEnName": boolean;
+      "formatCitationTitleBrackets": boolean;
       "language": string;
       "autoUpdateMetadata": boolean;
       "namePattern": string;

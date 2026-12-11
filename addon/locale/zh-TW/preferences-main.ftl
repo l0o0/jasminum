@@ -97,6 +97,8 @@ outline-desc =
 
 # 小工具設定
 pref-group-tools = 小工具設定
+label-format-citation-title-brackets =
+  .label = 依引註層次調整中文題名中的書名號
 label-auto-split-name = 
   .label = 導入新條目時自動拆分姓名
 label-split-en-name =

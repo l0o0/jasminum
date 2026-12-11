@@ -61,6 +61,7 @@ export type FluentMessageId =
   | 'label-disableZoteroOutline'
   | 'label-enableBookmark'
   | 'label-filename-pattern'
+  | 'label-format-citation-title-brackets'
   | 'label-install-wps-plugin-click'
   | 'label-isMainlandChina'
   | 'label-language'
