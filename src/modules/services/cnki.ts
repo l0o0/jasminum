@@ -3,6 +3,11 @@ import { DocTools, jsonToFormUrlEncoded, text2HTMLDoc } from "../../utils/http";
 import { getPref } from "../../utils/prefs";
 import { ScraperTask } from "../../utils/task";
 import { getCookieInfo } from "../../utils/cookiebox";
+import {
+  extractCNKIPagesFromCitation,
+  getCNKIPagesFromDocument,
+  getCNKISupplementaryPages,
+} from "./cnkiPages";
 
 /**
  * Create post data for CNKI search.
@@ -176,9 +181,15 @@ function createSearchPostOptions(searchOption: SearchOption) {
   };
 }
 
-async function getRefworksText(
+interface CNKIExportReferences {
+  endNote?: string;
+  citation?: string;
+}
+
+async function getCNKIExportReferences(
   searchResult: ScrapeSearchResult,
-): Promise<string | null> {
+  citationCookieId?: number,
+): Promise<CNKIExportReferences | null> {
   const headers = {
     Accept: "text/plain, */*; q=0.01",
     "Accept-Language": "zh-CN,en-US;q=0.7,en;q=0.3",
@@ -191,26 +202,36 @@ async function getRefworksText(
     Referer: searchResult.url,
   };
   const isMainlandChina = getPref("isMainlandChina");
-  if (getPref("isMainlandChina")) {
+  if (isMainlandChina) {
     // "1": row's sequence in search result page, defualt 1; "0": index of page in search result pages, defualt 0.
     const platform = "NZKPT";
     const apiUrl = "https://kns.cnki.net/dm8/API/GetExport";
     let responseText: string;
-    let postData = isMainlandChina
-      ? `filename=${searchResult.exportID}&uniplatform=${platform}`
-      : `filename=${searchResult.dbname}!${searchResult.filename}!1!0`;
-    postData += "&displaymode=GBTREFER%2Celearning%2CEndNote";
+    const exportID =
+      searchResult.exportID ||
+      (searchResult.dbname && searchResult.filename
+        ? `${searchResult.dbname}!${searchResult.filename}!1!0`
+        : "");
+    if (!exportID) return null;
+    const citationOnly = citationCookieId !== undefined;
+    const format = citationOnly ? "GBTREFER" : "GBTREFER%2Celearning%2CEndNote";
+    const postData = `filename=${exportID}&uniplatform=${platform}&displaymode=${format}`;
     const resp = await Zotero.HTTP.request("POST", apiUrl, {
       body: postData,
       headers: headers,
       // @ts-ignore Not typed
-      userContextId: await addon.data.myCookieSandbox.getCNKIHomeCookieId(),
-      timeout: 10000,
+      userContextId:
+        citationCookieId ??
+        (await addon.data.myCookieSandbox.getCNKIHomeCookieId()),
+      timeout: citationOnly ? 5000 : 10000,
+      ...(citationOnly ? { errorDelayMax: 0 } : {}),
       successCodes: [200, 403],
     });
     ztoolkit.log(`Endnote reference text from CNKI: ${resp.responseText}`);
     responseText = resp.responseText;
     if (resp.status === 403) {
+      // Supplementary pages are optional after the article has been imported.
+      if (citationOnly) return null;
       ztoolkit.log(
         "CNKI access forbidden (403). This is likely due to missing or invalid cookies.",
       );
@@ -238,11 +259,13 @@ async function getRefworksText(
       const endnoteRef = returnJson.data.find(
         (i: Record<string, string>) => i.key === "EndNote",
       );
-      if (endnoteRef) {
-        return endnoteRef.value[0].replace(/<br>/g, "\n");
-      } else {
-        return null;
-      }
+      const citationRef = returnJson.data.find(
+        (i: Record<string, string>) => i.key === "GBTREFER",
+      );
+      return {
+        endNote: endnoteRef?.value?.[0]?.replace(/<br\s*\/?>/gi, "\n"),
+        citation: citationRef?.value?.[0],
+      };
     }
   } else {
     ztoolkit.log("CNKI oversea export reference.");
@@ -361,9 +384,13 @@ export class CNKI implements ScrapeService {
     saveAttachments: false,
   ): Promise<ScrapeTranslateResult> {
     let translatedItems: Zotero.Item[] = [];
+    let doc: Document | undefined;
+    let references: CNKIExportReferences | null = null;
+    let userContextId: number | undefined;
     let isWebTranslated = true;
     try {
-      const doc = await requestDocument(searchResult.url, {
+      userContextId = await addon.data.myCookieSandbox.getCNKIHomeCookieId();
+      doc = await requestDocument(searchResult.url, {
         headers: {
           Accept:
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -373,7 +400,7 @@ export class CNKI implements ScrapeService {
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:147.0) Gecko/20100101 Firefox/147.0",
         },
         // @ts-ignore Not typed
-        userContextId: await addon.data.myCookieSandbox.getCNKIHomeCookieId(),
+        userContextId,
       });
       ztoolkit.log(`Document title: ${doc.title}`);
       if (doc.title != "知网节超时验证" && doc.title != "captcha") {
@@ -403,7 +430,8 @@ export class CNKI implements ScrapeService {
     if (isWebTranslated == false) {
       try {
         ztoolkit.log("知网网页出现验证码或其他异常，准备获取其他格式文献信息");
-        const refworksText = await getRefworksText(searchResult);
+        references = await getCNKIExportReferences(searchResult);
+        const refworksText = references?.endNote;
         if (!refworksText) {
           ztoolkit.log("CNKI reference text is null.");
           addon.taskRunner.runningTask?.addMsg("CNKI reference text is null.");
@@ -427,6 +455,35 @@ export class CNKI implements ScrapeService {
     }
     if (translatedItems.length === 0) {
       return { status: "empty", items: [] };
+    }
+    if (
+      translatedItems.length === 1 &&
+      translatedItems[0].itemType === "journalArticle"
+    ) {
+      const item = translatedItems[0];
+      try {
+        const current = String(item.getField("pages") || "");
+        if (!current.includes("+")) {
+          let pages = getCNKISupplementaryPages(
+            current,
+            doc && getCNKIPagesFromDocument(doc),
+          );
+          if (!pages) {
+            if (!references && userContextId !== undefined)
+              references = await getCNKIExportReferences(
+                searchResult,
+                userContextId,
+              );
+            pages = getCNKISupplementaryPages(
+              current,
+              extractCNKIPagesFromCitation(references?.citation || ""),
+            );
+          }
+          if (pages) item.setField("pages", pages);
+        }
+      } catch (error) {
+        ztoolkit.log("Unable to check CNKI supplementary pages", error);
+      }
     }
     return { status: "success", items: translatedItems };
   }
