@@ -1,3 +1,5 @@
+import { renderPDFPagesWithDOM } from "./pdfDOMRenderer";
+
 interface RenderPDFPagesOptions {
   saveDiagnostics?: boolean;
   scale?: number;
@@ -9,6 +11,14 @@ interface PDFPagePNG {
   pageIndex: number;
   data: Uint8Array;
   mimeType: "image/png";
+}
+
+interface PDFRendererResult {
+  images: (
+    | { pageIndex: number; buf: ArrayBuffer }
+    | { pageIndex: number; requiresDOM: true }
+  )[];
+  source?: ArrayBuffer;
 }
 
 interface PDFWorkerWithPageRenderer {
@@ -77,8 +87,9 @@ async function renderPDFPagesAsPNG(
       "chrome://jasminum/content/scripts/pdf-render-worker.js",
     );
     let timeout: ReturnType<typeof setTimeout> | undefined;
+    let result: PDFRendererResult;
     try {
-      return await new Promise<PDFPagePNG[]>((resolve, reject) => {
+      result = await new Promise<PDFRendererResult>((resolve, reject) => {
         timeout = setTimeout(
           () =>
             reject(new Error("PDF page rendering timed out after 120 seconds")),
@@ -89,10 +100,11 @@ async function renderPDFPagesAsPNG(
           reject(new Error("Invalid PDF renderer response"));
         renderer.onmessage = (event) => {
           const data = (
-            event as MessageEvent<{
-              error?: string;
-              images: { pageIndex: number; buf: ArrayBuffer }[];
-            }>
+            event as MessageEvent<
+              PDFRendererResult & {
+                error?: string;
+              }
+            >
           ).data;
           // PDF.js also emits an internal worker-ready message.
           if (!data.error && !data.images) return;
@@ -100,13 +112,7 @@ async function renderPDFPagesAsPNG(
             reject(new Error(data.error));
             return;
           }
-          resolve(
-            data.images.map(({ pageIndex, buf }) => ({
-              pageIndex,
-              data: new Uint8Array(buf),
-              mimeType: "image/png" as const,
-            })),
-          );
+          resolve(data);
         };
         renderer.postMessage(
           {
@@ -122,6 +128,34 @@ async function renderPDFPagesAsPNG(
       clearTimeout(timeout);
       renderer.terminate();
     }
+    const missing = result.images.filter((image) => "requiresDOM" in image);
+    let recovered: { pageIndex: number; buf: ArrayBuffer }[] = [];
+    if (missing.length) {
+      if (!result.source)
+        throw new Error("Missing PDF source for DOM rendering");
+      ztoolkit.log(
+        "Rendering PDF pages with DOM filters",
+        missing.map((image) => image.pageIndex + 1),
+      );
+      recovered = await renderPDFPagesWithDOM(
+        result.source,
+        missing.map((image) => image.pageIndex),
+        { scale, password: options.password },
+      );
+    }
+    return result.images.map((image): PDFPagePNG => {
+      const rendered =
+        "buf" in image
+          ? image
+          : recovered.find((page) => page.pageIndex === image.pageIndex);
+      if (!rendered?.buf)
+        throw new Error(`Failed to render PDF page ${image.pageIndex + 1}`);
+      return {
+        pageIndex: image.pageIndex,
+        data: new Uint8Array(rendered.buf),
+        mimeType: "image/png",
+      };
+    });
   }, options.isPriority ?? true);
 
   if (options.saveDiagnostics === false) return images;
