@@ -2,112 +2,114 @@
 
 ![Jasminum](./addon/chrome/content/icons/icon.png)
 
-# 茉莉花 Jasminum
+# Jasminum (茉莉花)
 
 [![Release](https://img.shields.io/github/release/l0o0/jasminum?style=flat-square)](https://github.com/l0o0/jasminum/releases/latest)
 [![Zotero 中文社区 · 已收录](https://zotero-chinese.com/badges/listed.svg)](https://zotero-chinese.com/plugins/)
 [![Using Zotero Plugin Template](https://img.shields.io/badge/Using-Zotero%20Plugin%20Template-blue?style=flat-square&logo=github)](https://github.com/windingwind/zotero-plugin-template)
 
-简体中文 | [English](doc/README-en.md)
+[简体中文](doc/README-zhCN.md)
+
+**Thank you to [OpenAI](https://openai.com/form/codex-for-oss/) for supporting Jasminum!**
 
 </div>
 
-茉莉花是面向中文文献管理的 Zotero 插件，提供元数据抓取、本地附件匹配、中文转换器与引用格式下载，以及 PDF 书签和大纲管理。
+Jasminum is a Zotero plugin focused on managing Chinese-language literature. It provides metadata retrieval, local attachment matching, Chinese translators and citation styles, and PDF bookmark and outline management.
 
-## 安装与兼容性
+## Installation and compatibility
 
-以下说明对应 **v1.1.48**。
+This guide covers **v1.1.48**.
 
-- 插件最低要求 **Zotero 9.0.3**。旧版 Zotero 用户请查阅历史版本的发布说明。
-- **AI 元数据识别和 AI 大纲识别需要 Zotero 10 或更高版本**，以及支持图片输入和 JSON Object 输出的模型接口。
+- The plugin requires **Zotero 9.0.3 or later**. If you use an older Zotero version, check the release notes for older plugin versions.
+- **AI metadata recognition and AI outline recognition require Zotero 10 or later**, plus a model API that supports image input and JSON Object output.
 
-1. 从 [Releases](https://github.com/l0o0/jasminum/releases/latest) 下载 `.xpi` 安装包，不要下载 Source code 压缩包。
-2. 在 Zotero 中打开“工具 → 插件”，点击齿轮菜单，选择“从文件安装插件”，选中下载的 `.xpi` 文件。菜单名称可能因 Zotero 版本和语言略有不同。
-3. 安装后，在 Zotero 设置中找到茉莉花页面。
+1. Download the `.xpi` package from [Releases](https://github.com/l0o0/jasminum/releases/latest), not a Source code archive.
+2. In Zotero, open **Tools → Plugins**, click the gear menu, choose **Install Plugin From File**, and select the downloaded `.xpi`. Menu wording may vary by Zotero version and language.
+3. Open Zotero Settings and locate the Jasminum settings page.
 
-## 元数据抓取
+## Metadata retrieval
 
-将中文 PDF 添加到 Zotero 后，右键尚未归属文献条目的附件，打开茉莉花元数据菜单，选择抓取元数据。任务窗口会显示处理结果；存在多个候选结果时，请选择匹配的文献并确认。
+Add a Chinese-language PDF to Zotero. Right-click the standalone attachment, open **Metadata(CN)**, and choose **Find article metadata**. The task window shows the results. If several candidates are found, select the matching publication and confirm.
 
-在茉莉花设置的“数据来源”中，可以启用、移除和调整来源顺序。目前提供 PubScholar、国家哲学社会科学文献中心（NCPSSD）、中国知网（CNKI）、中华医学期刊全文数据库（Yiigle）和 AI 识别。
+In Jasminum settings, open **Data sources** to enable, remove, or reorder sources. Available sources include PubScholar, the National Center for Philosophy and Social Sciences Documentation (NCPSSD), China National Knowledge Infrastructure (CNKI), Yiigle, and AI recognition.
 
-来源按设置顺序运行。AI 仅在前面的来源没有可靠结果时执行；希望优先使用 AI 时，可以将其移到前面。传统来源的检索会使用附件文件名，请尽量保留准确的文献标题，并按需要调整文件名解析设置。
+Sources run in the configured order. AI runs only when earlier sources have no reliable results; move it earlier to give it priority. Traditional sources use the attachment filename to form search queries, so keep the publication title accurate and adjust filename parsing settings when needed.
 
-对尚未归属文献条目的图书 PDF，右键选择“茉莉花抓取 → 抓取图书元数据”。插件使用书名检索豆瓣和文津，在任务窗口中选择匹配版本后创建图书条目，并关联原 PDF。所需转换器缺失或不兼容时会尝试自动更新。
+For a standalone book PDF, right-click and choose **Metadata(CN) → Find book metadata**. Jasminum searches Douban and Wenjin by title. Choose the matching edition in the task window to create a book item and attach the original PDF. Missing or incompatible translators are updated automatically when possible.
 
-## AI 接口配置
+## AI configuration
 
-1. 打开茉莉花设置中的“AI 识别”接口配置。
-2. 选择预设平台或自定义 OpenAI 兼容接口，填写 Base URL、API Key 和模型 ID。Base URL 应为 API 根地址，而非完整的 `/chat/completions` 地址。
-3. 点击“测试连接”。插件会发送内置的茉莉花测试图片，并检查模型对图片文字、花瓣颜色和 JSON 输出的识别结果。测试超时为两分钟。
-4. 若用于元数据抓取，还需在数据来源中启用 AI。
+1. Open the API configuration under **AI recognition** in Jasminum settings.
+2. Choose a preset provider or a custom OpenAI-compatible API, then enter the Base URL, API key, and model ID. Use the API root as the Base URL, not the complete `/chat/completions` endpoint.
+3. Click **Test connection**. Jasminum sends a bundled jasmine image and checks the model's answers about its text and petal color, along with JSON output. The test timeout is two minutes.
+4. To use AI for metadata retrieval, also enable it in **Data sources**.
 
-预设包含 MagicZotero、硅基流动和 DeepSeek。**预设不代表所选模型一定支持图片**，请以模型能力和连接测试结果为准。
+Presets include MagicZotero, SiliconFlow, and DeepSeek. **A provider preset does not guarantee that the selected model supports images.** Check the model's capabilities and the connection test result.
 
-使用 MagicZotero 时，可安装 Garden 插件并注册账号，通过接口配置中的“打开模型商店”链接进入商店，在所选模型的“查看详情 → 显示配置”中复制 API Key。
+For MagicZotero, install the Garden plugin and register an account. Use **Open the model store** in the configuration dialog, select a model, and copy its API key from **查看详情 (View details) → 显示配置 (Show configuration)**.
 
-**数据发送范围：**连接测试发送内置测试图片；元数据识别发送 PDF 前几页的图片；全文大纲识别会逐批发送 PDF 页面图片。图片发送至你配置的服务商，并可能产生该服务商的调用费用。请勿在问题反馈中公开 API Key，AI 识别结果也应人工核对。
+**What is sent:** the connection test sends a bundled image; metadata recognition sends images of the first few PDF pages; full-document outline recognition sends PDF page images in batches. Images go to your configured provider, which may charge for API usage. Never include your API key in an issue report, and review AI-generated results before relying on them.
 
-## 本地附件匹配
+## Matching local attachments
 
-浏览器已抓取文献条目、但未能自动下载附件时，可以手动下载 PDF 或 CAJ，然后右键文献条目，在“小工具”中选择“在下载文件夹中查找附件”。插件根据文献标题和文件名的匹配度寻找附件。
+If Zotero Connector captured a publication but could not download its attachment, download the PDF or CAJ manually. Right-click the publication item and choose **Tools → Find attachment in Folder**. Jasminum matches the publication title against filenames.
 
-下载目录默认为系统下载文件夹，可以在茉莉花设置中修改。匹配成功后，原下载文件默认移动到下载目录下的 `jasminum-backup`；也可在设置中选择删除原文件或保持不变。导入 Zotero 的附件副本不受原下载文件处理方式影响。
+The default folder is your system Downloads folder; you can change it in Jasminum settings. After a successful match, the original downloaded file is moved to `jasminum-backup` inside that folder by default. Settings also let you delete the original or leave it unchanged. These choices do not remove the attachment copy imported into Zotero.
 
-## PDF 书签与大纲
+## PDF bookmarks and outlines
 
-打开 PDF 阅读器的左侧栏，可以使用茉莉花的书签和大纲面板：
+Open the PDF reader's left sidebar to access Jasminum's bookmark and outline panels:
 
-- **书签**：记录阅读位置，支持添加、删除和拖动排序。
-- **大纲**：组织带层级的章节标题，支持添加、编辑、删除、调整层级及拖动排序。
+- **Bookmarks** record reading positions. You can add, delete, and reorder them by dragging.
+- **Outlines** organize chapter and section headings into a hierarchy. You can add, edit, delete, reorder, and change the level of entries.
 
-选中文字后，可通过划词弹窗或右键菜单分别选择“添加书签”和“添加大纲”。不需要划词弹窗按钮时，可以在茉莉花设置中关闭；右键菜单入口仍保留。
+After selecting text, use the selection popup or context menu to add it as a bookmark or outline entry. To hide the selection popup buttons, disable **Show bookmark and outline buttons in the text selection popup** in Jasminum settings. The context menu actions remain available.
 
-手动编辑的大纲默认保存在插件的本地数据中。需要写入 PDF 时，在大纲工具栏右侧的“更多”（⋮）菜单中选择“保存大纲到 PDF”。
+Manual outline edits are saved in the plugin's local data by default. To write them into the PDF, open the **More (⋮)** menu on the right of the outline toolbar and choose **Save outline to PDF**.
 
-### 大纲侧栏快捷键
+### Outline sidebar shortcuts
 
-先选中一个大纲节点：
+Select an outline entry first:
 
-| 按键 | 操作 |
+| Key | Action |
 | --- | --- |
-| ↑ / ↓ | 选择上一个／下一个可见节点 |
-| ← / → | 展开或折叠节点 |
-| 空格 | 编辑标题 |
-| `[` / `]` | 提升／降低层级 |
-| `\` | 创建子节点 |
-| Delete / Backspace | 删除节点 |
+| ↑ / ↓ | Select the previous / next visible entry |
+| ← / → | Expand or collapse an entry |
+| Space | Edit the title |
+| `[` / `]` | Promote / demote the entry |
+| `\` | Create a child entry |
+| Delete / Backspace | Delete the entry |
 
-### AI 大纲识别
+### AI outline recognition
 
-从附件右键菜单的“小工具”，或大纲侧栏的“更多”（⋮）菜单启动 AI 大纲识别。
+Start AI outline recognition from the attachment context menu under **Tools**, or from **More (⋮)** in the outline sidebar.
 
-长文档会先检查前 15 页是否有目录。目录延续到检查范围之外时会分批继续检查，最多检查到第 30 页。找到完整目录后，插件校准印刷页码与 PDF 实际页码，并抽查开头、中间和末尾的目标页；校准可靠时直接生成大纲，减少全文图片识别。没有完整目录或校准不可靠时继续全文识别，复用已检查的页面。每次最多向配置的 AI 接口发送 5 页图片，可能产生费用。
+For long documents, Jasminum first checks the first 15 pages for a table of contents. If the contents continue beyond that boundary, it checks additional batches up to page 30. A complete table is mapped to physical PDF pages, checking destinations near the beginning, middle, and end. Reliable mappings generate an outline without scanning every page image. Otherwise recognition continues through the PDF, reusing pages already checked. Each request sends up to 5 page images to the configured AI provider and may incur charges.
 
-1. 在茉莉花任务窗口查看进度；需要时可停止，再继续识别。
-2. 打开独立的大纲核对窗口，检查标题、层级和 PDF 页码。
-3. 使用 ↑ / ↓ 切换标题、拖动排序、Delete / Backspace 删除、← / → 调整层级。页码可直接编辑，右侧跳转按钮用于查看 PDF 对应位置。
-4. 原文匹配、估计位置及仅定位到页码的条目通过图标及悬停提示区分。目录页码支持阿拉伯数字及罗马数字；没有定位到标题文字的条目跳转到对应页顶部。核对后点击“保存”，写入茉莉花大纲和 PDF；保存成功后核对窗口关闭。
+1. Follow progress in the Jasminum task window. You can stop recognition and resume it later while the task remains in the list.
+2. Open the separate outline review window to check titles, levels, and PDF page numbers.
+3. Use ↑ / ↓ to select entries, drag to reorder, Delete / Backspace to delete, and ← / → to change levels. Page numbers are editable. Use the jump button on the right to inspect the corresponding PDF location.
+4. Icons and tooltips distinguish text matches, visual estimates, and entries mapped only to a page. Arabic and Roman page numbers are calibrated separately. Entries without a located heading jump to the top of the mapped page. Click **Save** after reviewing: this writes the outline to Jasminum's data and the PDF, then closes the review window on success.
 
-关闭任务窗口会清空任务列表，并停止大纲识别。需要核对结果时，请先完成核对和保存。
+Closing the task window clears its task list and stops outline recognition. Review and save any results you want to keep before closing it.
 
-## 中文转换器、引用格式与小工具
+## Chinese translators, citation styles, and utilities
 
-- 在茉莉花设置中下载或更新[中文转换器](https://github.com/l0o0/translators_CN)，用于网页文献抓取。
-- 下载社区维护的[中文引用格式](https://github.com/zotero-chinese/styles)。
-- 使用语言设置、中文姓名拆分与合并等小工具。
+- Download or update [Chinese translators](https://github.com/l0o0/translators_CN) from Jasminum settings to support capturing publications from websites.
+- Download community-maintained [Chinese citation styles](https://github.com/zotero-chinese/styles).
+- Use utilities for setting language and splitting or merging Chinese names.
 
-## 常见问题与反馈
+## Troubleshooting and feedback
 
-- **插件无法安装：**检查 Zotero 与插件版本是否兼容，确认下载的是 `.xpi` 文件。
-- **没有找到元数据：**检查附件标题、文件名解析规则及数据来源设置；网站访问限制也可能影响抓取。
-- **AI 测试或识别失败：**检查接口地址、密钥、模型图片输入及 JSON Object 支持；AI PDF 功能还需 Zotero 10 或更高版本。
-- **大纲无法写入 PDF：**检查文件是否可写，是否被其他应用占用。
+- **Cannot install:** check Zotero/plugin version compatibility and make sure you downloaded an `.xpi` file.
+- **No metadata found:** check the attachment title, filename parsing rules, and data source settings. Website access restrictions can also affect retrieval.
+- **AI test or recognition fails:** check the API address, key, image-input support, and JSON Object support. AI PDF features also require Zotero 10 or later.
+- **Cannot write an outline to the PDF:** check that the file is writable and is not locked by another application.
 
-请通过 [GitHub Issues](https://github.com/l0o0/jasminum/issues) 反馈问题，附上 Zotero 版本、插件版本、操作系统、复现步骤及相关错误信息；删除密钥等敏感信息。
+Report problems through [GitHub Issues](https://github.com/l0o0/jasminum/issues). Include your Zotero version, plugin version, operating system, reproduction steps, and relevant error messages. Remove API keys and other sensitive information.
 
-## 致谢
+## Acknowledgments
 
-特别感谢 [jiaojiaodubai](https://github.com/jiaojiaodubai) 长期以来对 [translators_CN](https://github.com/l0o0/translators_CN) 和本项目的贡献。
+Special thanks to [jiaojiaodubai](https://github.com/jiaojiaodubai) for long-standing contributions to [translators_CN](https://github.com/l0o0/translators_CN) and this project.
 
-本项目基于 [Zotero Plugin Template](https://github.com/windingwind/zotero-plugin-template)，使用 [AGPL-3.0-or-later](LICENSE) 许可证。
+Jasminum is based on [Zotero Plugin Template](https://github.com/windingwind/zotero-plugin-template) and is licensed under [AGPL-3.0-or-later](LICENSE).
