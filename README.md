@@ -18,7 +18,7 @@ Jasminum is a Zotero plugin focused on managing Chinese-language literature. It 
 
 ## Installation and compatibility
 
-This guide covers **v1.1.48**.
+This guide covers **v1.1.49**.
 
 - The plugin requires **Zotero 9.0.3 or later**. If you use an older Zotero version, check the release notes for older plugin versions.
 - **AI metadata recognition and AI outline recognition require Zotero 10 or later**, plus a model API that supports image input and JSON Object output.
@@ -29,7 +29,9 @@ This guide covers **v1.1.48**.
 
 ## Metadata retrieval
 
-Add a Chinese-language PDF to Zotero. Right-click the standalone attachment, open **Metadata(CN)**, and choose **Find article metadata**. The task window shows the results. If several candidates are found, select the matching publication and confirm.
+Add a Chinese-language PDF to Zotero. Right-click the standalone attachment, open **Metadata(CN)**, and choose **Find article metadata**. If CNKI returns several candidates, Jasminum checks the title and journal on the first page. If it cannot identify a unique match, choose the publication in the task window.
+
+For PDFs with Chinese filenames, automatic retrieval checks the first page and skips likely English or Japanese texts. Manual searches skip this page check. Filenames containing Japanese kana are excluded from both modes.
 
 In Jasminum settings, open **Data sources** to enable, remove, or reorder sources. Available sources include PubScholar, the National Center for Philosophy and Social Sciences Documentation (NCPSSD), China National Knowledge Infrastructure (CNKI), Yiigle, and AI recognition.
 
