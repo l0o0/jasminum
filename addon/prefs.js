@@ -26,7 +26,8 @@ pref("topMatchCount", 3);
 /* update translators */
 pref("autoUpdateTranslators", true);
 pref("translatorUpdateTime", "0");
-pref("translatorSource", "");
+pref("translatorSource", "https://ftp.zotero-chinese.com/translators_CN");
+pref("translatorSourceInitialized", false);
 /* bookmark */
 pref("enableBookmark", true);
 pref("showSelectionPopupActions", true);

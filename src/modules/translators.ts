@@ -1,5 +1,5 @@
 import { getString } from "../utils/locale";
-import { getPref, setPref } from "../utils/prefs";
+import { getPref, setPref, getTranslatorSource } from "../utils/prefs";
 
 export async function bestSpeedBaseUrl() {
   const baseUrls = [
@@ -83,7 +83,7 @@ export async function ensureTranslator(
     return installed;
 
   try {
-    const source = getPref("translatorSource") || (await bestSpeedBaseUrl());
+    const source = getTranslatorSource();
     const download = (baseURL: string) =>
       Zotero.File.getContentsFromURLAsync(
         `${baseURL.replace(/\/+$/, "")}/${filename}`,
@@ -122,6 +122,29 @@ export async function ensureTranslator(
   }
 }
 
+function parseTranslatorMap(contents: string): LastUpdatedMap {
+  const data = JSON.parse(contents);
+  if (
+    !data ||
+    typeof data !== "object" ||
+    Array.isArray(data) ||
+    !Object.keys(data).length
+  )
+    throw new Error("Invalid translator catalog");
+  for (const [filename, metadata] of Object.entries(data)) {
+    const entry = metadata as LastUpdatedMap[string] | null;
+    if (
+      !/^[^/\\]+\.js$/i.test(filename) ||
+      !entry ||
+      typeof entry.label !== "string" ||
+      typeof entry.lastUpdated !== "string" ||
+      !Number.isFinite(Date.parse(entry.lastUpdated))
+    )
+      throw new Error(`Invalid translator catalog entry: ${filename}`);
+  }
+  return data;
+}
+
 export async function getLastUpdatedMap(
   refresh = true,
 ): Promise<LastUpdatedMap> {
@@ -130,19 +153,33 @@ export async function getLastUpdatedMap(
     "translators_CN.json",
   );
 
-  if (refresh === false && (await IOUtils.exists(cachePath))) {
-    const contents = await Zotero.File.getContentsAsync(cachePath, "utf8");
-    ztoolkit.log(`translator data has been loaded from cache: ${cachePath}`);
-    return JSON.parse(contents as string);
+  if (refresh === false) {
+    try {
+      if (await IOUtils.exists(cachePath)) {
+        const contents = await Zotero.File.getContentsAsync(cachePath, "utf8");
+        const data = parseTranslatorMap(contents as string);
+        ztoolkit.log(
+          `translator data has been loaded from cache: ${cachePath}`,
+        );
+        return data;
+      }
+    } catch (error) {
+      ztoolkit.log("Invalid translator cache; fetching a fresh catalog", error);
+    }
   }
   try {
-    const baseUrl = getPref("translatorSource");
+    const baseUrl = getTranslatorSource();
     const contents = await Zotero.File.getContentsFromURLAsync(
       `${baseUrl}/data/translators.json`,
     );
     ztoolkit.log(`translator data has been loaded from remote: ${baseUrl}`);
-    await Zotero.File.putContentsAsync(cachePath, contents);
-    return JSON.parse(contents);
+    const data = parseTranslatorMap(contents);
+    try {
+      await Zotero.File.putContentsAsync(cachePath, contents);
+    } catch (error) {
+      ztoolkit.log("Unable to cache translator catalog", error);
+    }
+    return data;
   } catch (event) {
     ztoolkit.log(`getTranslatorsData failed: ${event}`);
     return {};
@@ -195,9 +232,14 @@ async function _updateTranslators(force = false): Promise<boolean> {
   await Zotero.Schema.schemaUpdatePromise;
   await mendTranslators();
   let needUpdate = false;
-  const lastUpdateTime = parseInt(getPref("translatorUpdateTime"));
+  const lastUpdateTime = Number(getPref("translatorUpdateTime"));
   const now = Date.now();
-  if (force == true || lastUpdateTime === undefined) {
+  if (
+    force ||
+    !Number.isSafeInteger(lastUpdateTime) ||
+    lastUpdateTime < 0 ||
+    lastUpdateTime > now
+  ) {
     ztoolkit.log(
       `need to update translators, force: ${force}, lastUpdateTime: ${lastUpdateTime}`,
     );
@@ -217,8 +259,14 @@ async function _updateTranslators(force = false): Promise<boolean> {
 
   if (needUpdate === false) return false;
 
+  const baseUrl = getTranslatorSource();
   const translatorData = await getLastUpdatedMap(needUpdate);
-  const baseUrl = getPref("translatorSource");
+  if (!Object.keys(translatorData).length) {
+    ztoolkit.log(
+      "Translator update returned no entries; retaining last successful update time",
+    );
+    return false;
+  }
   ztoolkit.log(`update translators from base: ${baseUrl}`);
   const popupWin = new ztoolkit.ProgressWindow(getString("plugin-name"), {
     closeOnClick: true,
@@ -288,7 +336,7 @@ async function _updateTranslators(force = false): Promise<boolean> {
   await Promise.all(translatorUpdateTasks);
   // @ts-ignore Translators is missing
   await Zotero.Translators.reinit({ fromSchemaUpdate: false });
-  setPref("translatorUpdateTime", now.toString());
+  if (!failCounts) setPref("translatorUpdateTime", now.toString());
   popupWin.changeLine({
     text: getString("update-translators-complete", {
       args: { successCounts, failCounts, skipCounts },
@@ -300,5 +348,5 @@ async function _updateTranslators(force = false): Promise<boolean> {
   ztoolkit.log(
     `translators updated at ${new Date(now)}, success: ${successCounts}, skip: ${skipCounts}, fail: ${failCounts}`,
   );
-  return true;
+  return failCounts === 0;
 }

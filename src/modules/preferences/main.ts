@@ -1,15 +1,15 @@
 import { config } from "../../../package.json";
-import { isMainlandChina } from "../../utils/http";
 import { getString } from "../../utils/locale";
 import { getPref, setPref } from "../../utils/prefs";
 import { updateTranslators, bestSpeedBaseUrl } from ".././translators";
-import type { PluginPrefsMap } from "../../utils/prefs";
 import { onShowTable } from "./translators";
 import { openRemoteHelpDialog } from "./remoteHelp";
 import { renderMetadataSources } from "./metadataSource";
 import { bindLLMProviderEvents } from "./llmProviders";
 import { getConfiguredLLMClient } from "../../utils/llm";
 import { testImageConnection } from "./llmConnectionTest";
+
+export { initPrefs } from "./initialization";
 
 export function registerPrefsPane() {
   Zotero.PreferencePanes.register({
@@ -35,101 +35,6 @@ export async function onPrefsWindowLoad(_window: Window) {
   }
   updatePrefsUI(addon.data.prefs.window.document);
   bindPrefEvents(addon.data.prefs.window.document);
-}
-
-/**
- * Initialize platform specific preferences
- */
-export async function initPrefs() {
-  ztoolkit.log("init some prefs");
-
-  if (addon.data.env == "development") {
-    setPref("firstRun", true);
-  }
-
-  if (getPref("firstRun")) {
-    // For Zotero 6
-    migratePrefs("extensions.zotero.jasminum.");
-    // For Zotero 7
-    migratePrefs("extensions.jasminum.");
-
-    const inMainlandChina = await isMainlandChina();
-    setPref("isMainlandChina", inMainlandChina);
-
-    setPref("firstRun", false);
-  }
-
-  if (!getPref("pdfMatchFolder")) {
-    setPref(
-      "pdfMatchFolder",
-      Services.dirsvc.get("DfltDwnld", Ci.nsIFile).path,
-    );
-  }
-
-  if (
-    !getPref("translatorSource") ||
-    getPref("translatorSource") ===
-      "https://ftp.linxingzhong.top/translators_CN"
-  ) {
-    setPref("translatorSource", await bestSpeedBaseUrl());
-  }
-
-  const translatortUpdateTime = getPref("translatorUpdateTime");
-  if (
-    typeof translatortUpdateTime !== "string" ||
-    /\D/.test(translatortUpdateTime)
-  ) {
-    Zotero.Prefs.clear(`${config.prefsPrefix}.translatorUpdateTime`);
-    setPref("translatorUpdateTime", "0");
-  }
-}
-
-/**
- * Keep preferences startswith extensions.jasminum, clear deprecated preferences.
- * This function should be called only once when updating from old version extension.
- * @param prefix prefix with following dot
- */
-function migratePrefs(prefix: string) {
-  ztoolkit.log(`migrate prefs with prefix ${prefix}`);
-
-  const acceptPrefsMap: Record<string, keyof PluginPrefsMap> = {
-    firstrun: "firstRun",
-    /* tools */
-    zhnamesplit: "autoSplitName",
-    ennamesplit: "splitEnName",
-    language: "language",
-    /* retrieve metadata */
-    autoupdate: "autoUpdateMetadata",
-    namepattern: "namePattern",
-    namepatternCustom: "namePatternCustom",
-    metadataSource: "metadataSource",
-    /* match pdf */
-    pdfMatchFolder: "pdfMatchFolder",
-    /* update translators */
-    autoUpdateTranslators: "autoUpdateTranslators",
-    translatorSource: "translatorSource",
-  };
-  function isPrefKey(key: string): key is keyof typeof acceptPrefsMap {
-    return key in acceptPrefsMap;
-  }
-
-  const oldPrefs = Services.prefs.getBranch(prefix).getChildList("");
-  for (const oldPrefKey of oldPrefs) {
-    const oldFullKey = `${prefix}${oldPrefKey}`;
-    const prefValue = Zotero.Prefs.get(oldFullKey);
-    if (prefValue !== undefined) {
-      if (isPrefKey(oldPrefKey)) {
-        const newPrefKey = acceptPrefsMap[oldPrefKey];
-        // New preference key is compatible with old preference value
-        setPref(newPrefKey, prefValue as PluginPrefsMap[keyof PluginPrefsMap]);
-        ztoolkit.log(
-          `Migrate preference ${oldFullKey} -> ${config.prefsPrefix}.${newPrefKey}, ${prefValue}`,
-        );
-      } else {
-        Zotero.Prefs.clear(oldFullKey);
-      }
-    }
-  }
 }
 
 /**

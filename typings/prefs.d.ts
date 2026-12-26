@@ -30,6 +30,7 @@ declare namespace _ZoteroTypes {
       "autoUpdateTranslators": boolean;
       "translatorUpdateTime": string;
       "translatorSource": string;
+      "translatorSourceInitialized": boolean;
       "enableBookmark": boolean;
       "showSelectionPopupActions": boolean;
       "newNodeAsChild": boolean;

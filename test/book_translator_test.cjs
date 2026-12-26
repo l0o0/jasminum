@@ -46,6 +46,7 @@ function harness() {
       name.endsWith("/prefs")
         ? {
             getPref: () => "https://primary.test/translators_CN/",
+            getTranslatorSource: () => "https://primary.test/translators_CN",
           }
         : { getString: (key, options) => `${key}: ${options.args.name}` },
     IOUtils: { exists: async (path) => files.has(path) },
