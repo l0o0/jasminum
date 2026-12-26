@@ -26,17 +26,29 @@ function isValidTitle(line: PdfParagraph): boolean {
   );
 }
 
+const coverField =
+  /^(?:(?:研究生|(?:学位)?申请人|(?:论文)?作者|指导教师|导师)(?:姓名)?|姓名|学号|学校代码|培养单位|学科专业|专业名称)(?:[:：]|$)/;
+
 function getThesisTitle(data: PdfData): string {
-  const contextLine = findParagraphInPagesReversed(data.pages, (pages) =>
-    findParagraphAfter(pages.paragraphs, keyPatterns.thesis["bfore-title"]),
+  const labels = keyPatterns.thesis["before-title"];
+  const isCandidate = ({ text }: PdfParagraph) =>
+    !coverField.test(text) && !labels.some((pattern) => pattern.test(text));
+  const contextLine = findParagraphInPagesReversed(
+    data.pages,
+    ({ paragraphs }) => {
+      const after = findParagraphAfter(paragraphs, labels);
+      if (after && isCandidate(after)) return after;
+      // 有些封面先印题名，再印“博士学位论文”和研究生姓名等字段。
+      const before = findParagraphBefore(paragraphs, labels);
+      if (before && isCandidate(before)) return before;
+    },
   );
-  const maxSizeLine = findMaxSizeParagraph(
-    data.pages.flatMap((page) => page.paragraphs),
-  );
-  return (contextLine?.text ?? maxSizeLine?.text ?? "").replace(
-    /^(论文)?(颗|题)目(（.+?）)?：?/,
-    "",
-  );
+  const title =
+    contextLine ??
+    findMaxSizeParagraph(
+      data.pages.flatMap((page) => page.paragraphs).filter(isCandidate),
+    );
+  return (title?.text ?? "").replace(/^(论文)?(颗|题)目(（.+?）)?：?/, "");
 }
 
 function getArticleTitle(data: PdfData): string {
@@ -237,27 +249,23 @@ function pdfLinesToPdfParagraphs(lines: PdfLine[]): PdfParagraph[] {
         }
         return false;
       }
-      if ((fontSizeEqual || semanticCoherence) && typographicConsistency()) {
+      const boundary = [preLine, curLine].some(
+        ({ text }) =>
+          coverField.test(text) ||
+          keyPatterns.thesis["before-title"].some((label) => label.test(text)),
+      );
+      if (
+        !boundary &&
+        (fontSizeEqual || semanticCoherence) &&
+        typographicConsistency()
+      ) {
+        // Append each continuation once, even when the title ends the page.
+        const space =
+          /[\w!$%&\]);:,.>]$/u.test(preLine.text) && /^\w/u.test(curLine.text);
+        paragraph.text += (space ? " " : "") + curLine.text;
+        paragraph.fontSize = curLine.fontSize;
         paragraph.lines.push(curLine);
       } else {
-        paragraph.fontSize = preLine.fontSize;
-        let text = "";
-        if (paragraph.lines.length === 1) {
-          text = paragraph.lines[0].text;
-        } else if (paragraph.lines.length > 1) {
-          paragraph.lines.reduce((pre, cur) => {
-            let delimiter = "";
-            const wordAndWord = /\w$/.test(pre.text) && /^\w/.test(cur.text);
-            const punctuationAndWord =
-              /[!$%&\]);:,.>]$/iu.test(pre.text) && /^\w/.test(cur.text);
-            if (wordAndWord || punctuationAndWord) {
-              delimiter = " ";
-            }
-            text += `${pre.text}${delimiter}${cur.text}`;
-            return cur;
-          });
-        }
-        paragraph.text = text;
         paragraphs.push({
           fontSize: curLine.fontSize,
           text: curLine.text,
@@ -373,15 +381,11 @@ const breakMarks = [
   /^(中文)?摘要$/,
 ];
 
-const keyPatterns: {
-  [type in DocType]: {
-    [className: string]: RegExp[];
-  };
-} = {
+const keyPatterns = {
   article: {},
   thesis: {
     "before-title": [
-      /（?\p{Unified_Ideograph}*((硕|博)士)?(研究生)?.*([学宇字]位|毕业)论文）?$/u,
+      /(?:[学宇字]位|毕业)论文）?$/u,
       /^（?\p{Unified_Ideograph}*(([硕博][士±])?(专业|[学宇字]术)|([硕博][士|±])(专业|[学宇字]术)?)[学宇字]位）?$/u,
       /^（?\p{Unified_Ideograph}*博士后研究工作报告）?$/u,
       // 陕西师范大学《气候变化和人类活动对祁连山草地演变影响程度的研究》
@@ -391,7 +395,7 @@ const keyPatterns: {
     ],
   },
   book: {},
-};
+} satisfies Record<DocType, Record<string, RegExp[]>>;
 
 function patternsInType(type: DocType): RegExp[] {
   return Object.values(keyPatterns[type]).flat();
@@ -487,6 +491,8 @@ const letterShapeMap = {
 const footnoteMarkers = "*＊∗●Δ①②③④⑤⑥⑦⑧⑨➀➁➃➄➅➆➇➈";
 
 function normalizeText(str: string) {
+  // Some PDF fonts encode ordinary Han characters as Kangxi radicals (博⼠学位论⽂).
+  str = str.replace(/[\u2F00-\u2FD5]/gu, (char) => char.normalize("NFKC"));
   str = Zotero.Utilities.trimInternal(str);
   for (const fullChar in letterShapeMap) {
     str = str.replace(
