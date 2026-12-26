@@ -303,10 +303,13 @@ async function testWorkflow() {
       erased: false,
       creators: [{ firstName: "慈欣", lastName: "刘", creatorType: "author" }],
       notes: ["目录"],
+      tags: [{ tag: "科幻", type: 1 }],
       setCollections(ids) {
         this.collections = ids;
       },
-      getTags: () => [{ tag: "科幻" }],
+      getTags() {
+        return this.tags;
+      },
       setTags(tags) {
         this.tags = tags;
       },

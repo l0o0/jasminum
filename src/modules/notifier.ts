@@ -1,7 +1,7 @@
 import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { getPref } from "../utils/prefs";
-import { isChineseTopAttachment } from "../utils/detect";
+import { shouldAutoRetrieveMetadata } from "../utils/detect";
 import { registerOutline } from "./outline";
 import { onSelectionContextMenu, onSelectionPopup } from "./outline/selection";
 import { splitName } from "./tools";
@@ -66,11 +66,15 @@ async function onAddItem(
   if (event !== "add" || type !== "item") return;
   for (const id of ids) {
     const item = Zotero.Items.get(id);
+    if (!item) continue;
 
-    if (getPref("autoUpdateMetadata")) {
-      if (isChineseTopAttachment(item)) {
-        await addon.taskRunner.createAndAddTask(item, "attachment");
-      }
+    if (
+      getPref("autoUpdateMetadata") &&
+      (await shouldAutoRetrieveMetadata(item)) &&
+      addon.data.alive &&
+      getPref("autoUpdateMetadata")
+    ) {
+      await addon.taskRunner.createAndAddTask(item, "attachment");
     }
 
     if (getPref("autoSplitName")) {

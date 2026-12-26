@@ -24,7 +24,7 @@ const PUBSCHOLAR_ARTICLES_URL = `${BASE_URL}/hky/open/resources/api/v1/articles`
 const PUBSCHOLAR_SIGNATURE_SECRET = "6m6pingbinwaktg227gngifoocrfbo95";
 
 // Zotero 内置 RIS 转换器 ID，用于将抓取的元数据经 RIS 文本导入条目。
-const RIS_TRANSLATOR_ID = "32d59d2d-b6a9-4a3a-bd44-1cc23d3d2c49";
+const RIS_TRANSLATOR_ID = "32d59d2d-b65a-4da4-b0a3-bdd3cfb979e7";
 
 // ---------- 类型 ----------
 
@@ -392,9 +392,9 @@ export function articleToRIS(
   lines.push(...risLine("SP", article.first_page));
   lines.push(...risLine("EP", article.last_page));
   lines.push(...risLine("PY", article.year || article.date));
-  if (article.keywords?.length) {
-    lines.push(...risLine("KW", article.keywords.join(",")));
-  }
+  // One field per keyword preserves commas inside a multi-keyword list.
+  for (const keyword of article.keywords || [])
+    lines.push(...risLine("KW", keyword));
   lines.push(...risLine("AB", stripHTML(article.abstracts)));
   const doi = normalizeWhitespace(article.doi);
   if (doi) lines.push(`DO  - ${doi}`);
@@ -430,6 +430,7 @@ async function importRIS(
   return translate.translate({
     libraryID,
     saveAttachments: false,
+    forceTagType: 1,
   });
 }
 
@@ -483,7 +484,7 @@ export class PubScholar implements ScrapeService {
   private async requestArticles(
     query: string,
     orderField: "default" | "year" = "default",
-  ): Promise<PubScholarArticle[]> {
+  ): Promise<PubScholarArticle[] | "A0500" | "HTTP 429"> {
     const headers = buildPubScholarHeaders();
     const postData = {
       page: 1,
@@ -497,9 +498,11 @@ export class PubScholar implements ScrapeService {
     const resp = await Zotero.HTTP.request("POST", PUBSCHOLAR_ARTICLES_URL, {
       body: JSON.stringify(postData),
       headers,
-      successCodes: [200],
+      // Handle throttling here so Zotero does not retry the request itself.
+      successCodes: [200, 429],
       timeout: 10000,
     });
+    if (resp.status === 429) return "HTTP 429";
     let data: PubScholarSearchResponse;
     try {
       data = JSON.parse(resp.responseText) as PubScholarSearchResponse;
@@ -508,6 +511,7 @@ export class PubScholar implements ScrapeService {
       ztoolkit.log(`PubScholar API 返回非 JSON 响应: ${error}`);
       return [];
     }
+    if (data.error_code === "A0500") return "A0500";
     if (data.error) {
       ztoolkit.log(
         `PubScholar API error: ${data.error_code} ${data.error_message}`,
@@ -536,6 +540,12 @@ export class PubScholar implements ScrapeService {
     for (const query of queries) {
       for (const orderField of ["default", "year"] as const) {
         const articles = await this.requestArticles(query, orderField);
+        if (typeof articles === "string") {
+          const message = `PubScholar rate limit reached (${articles})`;
+          ztoolkit.log(message);
+          if (results.length) return results;
+          throw new Error(message);
+        }
         ztoolkit.log(
           `PubScholar search "${query}" (${orderField}) found ${articles.length} items.`,
         );

@@ -8,6 +8,7 @@ import { getConfiguredLLMClient } from "../../utils/llm";
 import { recognizePDFAttachment } from "../../utils/pdfMetadata";
 import { getString } from "../../utils/locale";
 import { CNKI } from "./cnki";
+import { findUniqueCNKIJournalMatch } from "./cnkiJournal";
 import { PubScholar } from "./pubscholar";
 import { NCPSSD } from "./ncpssd";
 import { Yiigle } from "./yiigle";
@@ -247,6 +248,20 @@ export async function metaSearch(task: ScraperTask): Promise<void> {
     if (hasExactMatch(reliable)) {
       task.addMsg(`Exact match found in ${name}, skipping later services`);
       break;
+    }
+  }
+  if (option && results.length > 1) {
+    const match = await findUniqueCNKIJournalMatch(
+      task.item,
+      option.title,
+      results,
+    );
+    if (task.cancelled) return;
+    if (match) {
+      task.addMsg(
+        `Unique CNKI match by PDF title and journal: ${match.journal}`,
+      );
+      return finishSearch(task, [match]);
     }
   }
   finishSearch(task, results);

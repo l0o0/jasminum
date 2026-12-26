@@ -360,11 +360,13 @@ export class CNKI implements ScrapeService {
         if (!url.startsWith("http")) {
           url = "https://chn.oversea.cnki.net" + url;
         }
-        const title = ` ${dt.innerText("td.seq")} ${dt.innerText("td.data")} ${dt.innerText("td.name a")} ${dt.innerText("td.author").replace(" ", ",")} ${dt.innerText("td.source")} ${dt.innerText("td.date")}`;
+        const journal = dt.innerText("td.source");
+        const title = ` ${dt.innerText("td.seq")} ${dt.innerText("td.data")} ${dt.innerText("td.name a")} ${dt.innerText("td.author").replace(" ", ",")} ${journal} ${dt.innerText("td.date")}`;
         return {
           source: "CNKI",
           title: title,
           articleTitle: dt.innerText("td.name a"),
+          journal,
           url: url,
           date: Zotero.Date.strToISO(dt.innerText("td.date")) || "",
           netFirst: dt.innerText("td.name > b.marktip"),
@@ -444,6 +446,7 @@ export class CNKI implements ScrapeService {
         translatedItems = await translate.translate({
           libraryID: libraryID,
           saveAttachments: false,
+          forceTagType: 1,
         });
       } catch (e) {
         ztoolkit.log(`CNKI refwork translation failed: ${e}`);

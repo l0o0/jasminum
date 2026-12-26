@@ -41,7 +41,7 @@ function setup() {
       this.parentID = null;
       this.fields = { title: "测试论文" };
       this.collections = [];
-      this.tags = [{ tag: "关键词" }];
+      this.tags = [{ tag: "关键词", type: 1 }];
       this.notes = [];
       this.deleted = false;
       this.editable = true;
@@ -184,6 +184,9 @@ function setup() {
   const globals = {
     Zotero: {
       Item,
+      PDFWorker: {
+        getRecognizerData: (id) => config.readPDF(id),
+      },
       Items: { get: (id) => items.get(id) },
       Prefs: { get: () => config.automaticTags },
       DB: {
@@ -210,6 +213,7 @@ function setup() {
     "src/modules/services/index.ts",
     {
       "./cnki": { CNKI: provider("CNKI") },
+      "./cnkiJournal": load("src/modules/services/cnkiJournal.ts", {}, globals),
       "./pubscholar": { PubScholar: provider("PubScholar") },
       "./ncpssd": { NCPSSD: provider("NCPSSD") },
       "./yiigle": { Yiigle: provider("Yiigle") },
@@ -326,6 +330,30 @@ async function testSearch() {
   assert.equal(current.searchResults[0].source, "中华医学");
 
   config.sources = ["CNKI"];
+  const matched = { ...result(), journal: "标题测试期刊" };
+  answers.CNKI = [{ ...result(), journal: "另一种期刊" }, matched];
+  const line = (text, y) => [
+    [[0, y, 300, y + 10, 12, 0, y + 10, 0, 0, 0, 0, 0, 0, text]],
+  ];
+  config.readPDF = (id) => {
+    assert.equal(id, current.item.id);
+    const lines = [
+      line("第20卷第1期", 40),
+      line(matched.journal, 40),
+      line(config.query.title, 95),
+    ];
+    return { pages: [[600, 840, [[[[0, 0, 0, 0, lines]]]]]] };
+  };
+  await services.metaSearch(current);
+  assert.equal(current.status, "processing");
+  assert.equal(current.searchResults.length, 1);
+  assert.equal(current.searchResults[0], matched);
+
+  answers.CNKI.push({ ...matched });
+  await services.metaSearch(current);
+  assert.equal(current.status, "multiple_results");
+  assert.equal(current.searchResults.length, 3);
+
   answers.CNKI = () => {
     current.cancelled = true;
     return [result()];
@@ -380,6 +408,36 @@ async function testArticleImport() {
   await services.metaTranslate(wrongSource);
   assert.equal(wrongSource.status, "fail");
   assert.match(wrongSource.messages.join(), /Unsupported source/);
+}
+
+async function testManualTagPreservation() {
+  for (const automaticTags of [false, true]) {
+    for (const type of ["attachment", "book"]) {
+      const { services, config, task, createItem, persisted } = setup();
+      config.automaticTags = automaticTags;
+      const current = task(type);
+      current.searchResults = [result(type === "book" ? "Douban" : "CNKI")];
+      const imported = createItem(type === "book" ? "book" : "journalArticle");
+      imported.tags = [{ tag: "来源关键词", type: 1 }];
+      config.translation = async () => {
+        // Another plugin can tag the newly translated item before association.
+        imported.tags.push({ tag: "/unread", type: 0 });
+        return { status: "success", items: [imported] };
+      };
+      await services.metaTranslate(current);
+      assert.equal(current.status, "success");
+      assert.equal(current.item.parentID, imported.id);
+      assert.deepEqual(
+        persisted(imported.id).tags,
+        automaticTags
+          ? [
+              { tag: "来源关键词", type: 1 },
+              { tag: "/unread", type: 0 },
+            ]
+          : [{ tag: "/unread", type: 0 }],
+      );
+    }
+  }
 }
 
 async function testImportFailureAndCancellation() {
@@ -537,6 +595,7 @@ async function testSnapshotsAndAI() {
 (async () => {
   await testSearch();
   await testArticleImport();
+  await testManualTagPreservation();
   await testImportFailureAndCancellation();
   await testSnapshotsAndAI();
   console.log(

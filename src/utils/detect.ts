@@ -9,8 +9,11 @@
 
 const CHINESE_FILENAME_REGEX =
   /^(?=(.*?\p{Unified_Ideograph}){3})(?=(.*\p{Unified_Ideograph}){3}).+\.(pdf|caj|kdh|nh)$/iu;
+const JAPANESE_KANA_REGEX = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 export function isChineseAttachmentFilename(filename: string): boolean {
-  return CHINESE_FILENAME_REGEX.test(filename);
+  return (
+    !JAPANESE_KANA_REGEX.test(filename) && CHINESE_FILENAME_REGEX.test(filename)
+  );
 }
 
 /**
@@ -22,6 +25,34 @@ export function isChineseTopAttachment(item: Zotero.Item): boolean {
     item.isTopLevelItem() &&
     isChineseAttachmentFilename(item.attachmentFilename)
   );
+}
+
+// Only gate automatic searches. An unreadable or scanned first page is not
+// evidence against a Chinese filename, and manual retrieval remains available.
+export async function shouldAutoRetrieveMetadata(item: Zotero.Item) {
+  if (!isChineseTopAttachment(item) || item.deleted || !item.isEditable())
+    return false;
+  if (!item.isPDFAttachment()) return true;
+  try {
+    const { text }: { text: string } = await Zotero.PDFWorker.getFullText(
+      item.id,
+      1,
+      false,
+    );
+    const han = text.match(/\p{Unified_Ideograph}/gu)?.length ?? 0;
+    const kana =
+      text.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0;
+    if (kana >= 6 && kana * 4 >= han) return false;
+    if (han < 3) {
+      const englishWords = text.match(/[A-Za-z]{3,}/g)?.length ?? 0;
+      const hasDOI = /\b10\.\d{4,9}\/\S+/i.test(text);
+      if (englishWords >= 30 || (hasDOI && englishWords >= 5)) return false;
+    }
+  } catch {
+    // Some PDF workers cannot extract text from encrypted or malformed files.
+  }
+  // Zotero may have recognized or removed the attachment during extraction.
+  return !item.deleted && item.isTopLevelItem() && item.isEditable();
 }
 
 /**

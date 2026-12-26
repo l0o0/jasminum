@@ -45,13 +45,13 @@ export async function saveMetadataItem(
         for (const id of item.getCollections()) newItem.addToCollection(id);
       } else newItem.setCollections((oldParent || item).getCollections());
       if (result) {
-        if (Zotero.Prefs.get("automaticTags"))
+        if (!Zotero.Prefs.get("automaticTags"))
           newItem.setTags(
             newItem
               .getTags()
-              .map((tag: { tag: string }) => ({ tag: tag.tag, type: 1 })),
+              .filter((tag) => tag.type !== 1)
+              .map(({ tag, type = 0 }) => ({ tag, type })),
           );
-        else newItem.removeAllTags();
         if (task.type !== "book") await fixArticleMetadata(newItem, result);
       }
       await newItem.save();
