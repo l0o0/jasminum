@@ -16,7 +16,6 @@ import {
 import {
   addBookmarkButton,
   createBookmarkNodes,
-  loadBookmarksFromJSON,
   updateBookmarkFontSize,
   loadBookmarkInfoFromJSON,
   DEFAULT_BOOKMARK_FONT_SIZE,
@@ -218,10 +217,6 @@ export function renderTree(
       },
     ],
   });
-  // 隐藏 Zotero 大纲按钮
-  if (getPref("disableZoteroOutline")) {
-    doc.getElementById("viewOutline")!.style.display = "none";
-  }
   // 添加工具栏
   doc
     .getElementById("sidebarContainer")!
@@ -308,121 +303,148 @@ export function renderBookmarkTree(
   return bookmarkContainer;
 }
 
-const pendingReaders = new WeakMap<
-  _ZoteroTypes.ReaderInstance,
-  Promise<void>
->();
+type Sidebar = {
+  doc: Document;
+  pending?: Promise<void>;
+  unmount?: () => void;
+  dispose: () => void;
+};
+
+const sidebars = new WeakMap<_ZoteroTypes.ReaderInstance, Sidebar>();
+
+// React removes the whole sidebar on close, including when toggled by Zotero
+// without a toolbar click. Keep only one observer for the reader document.
+function watchSidebar(reader: _ZoteroTypes.ReaderInstance) {
+  const win = reader._iframeWindow!;
+  const doc = win.document;
+  const previous = sidebars.get(reader);
+  if (previous?.doc === doc) return previous;
+  previous?.dispose();
+
+  let container = doc.getElementById("sidebarContainer");
+  const observer = new win.MutationObserver(() => {
+    const next = doc.getElementById("sidebarContainer");
+    if (container === next) return;
+    container = next;
+    sidebar.unmount?.();
+    sidebar.unmount = undefined;
+    if (next) {
+      void addOutlineToReader(reader).catch((error) =>
+        ztoolkit.log("Unable to initialize outline", error),
+      );
+    }
+  });
+  const sidebar: Sidebar = {
+    doc,
+    dispose() {
+      observer.disconnect();
+      win.removeEventListener("unload", sidebar.dispose);
+      sidebars.delete(reader);
+      sidebar.unmount?.();
+    },
+  };
+  sidebars.set(reader, sidebar);
+  win.addEventListener("unload", sidebar.dispose, { once: true });
+  observer.observe(doc.body, { childList: true, subtree: true });
+  return sidebar;
+}
 
 export function addOutlineToReader(
   reader: _ZoteroTypes.ReaderInstance,
 ): Promise<void> {
-  const pending = pendingReaders.get(reader);
-  if (pending) return pending;
-  const operation = initializeOutline(reader).finally(() =>
-    pendingReaders.delete(reader),
-  );
-  pendingReaders.set(reader, operation);
-  return operation;
+  const sidebar = watchSidebar(reader);
+  return (sidebar.pending ??= initializeOutline(reader, sidebar).finally(() => {
+    sidebar.pending = undefined;
+  }));
 }
 
-async function initializeOutline(reader: _ZoteroTypes.ReaderInstance) {
-  const doc = reader._iframeWindow!.document;
-  if (doc.querySelector("#j-outline-button")) {
-    ztoolkit.log("Outline is already added, skip.");
-    return;
-  }
-  // 等待元素加载
+async function initializeOutline(
+  reader: _ZoteroTypes.ReaderInstance,
+  sidebar: Sidebar,
+) {
+  const { doc } = sidebar;
+  if (doc.getElementById("bookmark-root-list")) return;
+  // Selection actions can call us before React has rendered the toolbar.
   await wait.waitUtilAsync(
-    () => {
-      return doc.querySelector("#sidebarContainer div.start") ? true : false;
-    },
-    5, // 减少图标出现延迟感
+    () => !!doc.querySelector("#sidebarContainer div.start"),
+    5,
     5000,
   );
-  ztoolkit.log("Sidebar container is ready.");
+  if (sidebars.get(reader) !== sidebar) return;
 
-  const joutline = await getOutlineFromPDF(reader);
-  if (!joutline) {
-    ztoolkit.log("No outline to add.");
+  let outline: OutlineNode[] | null | undefined;
+  let outlineBaseFontSize = DEFAULT_BASE_FONT_SIZE;
+  try {
+    const outlineInfo = await loadOutlineInfoFromJSON(reader._item);
+    outline = outlineInfo?.outline ?? (await getOutlineFromPDF(reader));
+    outlineBaseFontSize = outlineInfo?.baseFontSize ?? DEFAULT_BASE_FONT_SIZE;
+  } catch (error) {
+    // A PDF can open in Zotero even when our worker cannot read its outline.
+    ztoolkit.log("Unable to load Jasminum outline", error);
   }
-  ztoolkit.log("++joutline", joutline);
-
-  const bookmarks = await loadBookmarksFromJSON(reader._item);
-  ztoolkit.log("++bookmarks", bookmarks);
-
-  // Load baseFontSize from JSON for outline
-  const outlineInfo = await loadOutlineInfoFromJSON(reader._item);
-  const outlineBaseFontSize =
-    outlineInfo?.baseFontSize ?? DEFAULT_BASE_FONT_SIZE;
-
-  // Load baseFontSize from JSON for bookmark
   const bookmarkInfo = await loadBookmarkInfoFromJSON(reader._item);
-  const bookmarkBaseFontSize =
-    bookmarkInfo?.baseFontSize ?? DEFAULT_BOOKMARK_FONT_SIZE;
+  // The tab or its sidebar may have closed during the PDF/JSON reads.
+  if (
+    sidebars.get(reader) !== sidebar ||
+    !doc.getElementById("sidebarContainer")
+  )
+    return;
+  const removeCSS = registerOutlineCSS(
+    doc,
+    outline !== undefined && !!getPref("disableZoteroOutline"),
+  );
+  const stopTheme = registerThemeChange(reader._iframeWindow!);
+  const cleanups = [removeCSS, stopTheme];
+  sidebar.unmount = () => {
+    for (const cleanup of cleanups) cleanup();
+  };
 
-  addButton(doc);
+  if (outline !== undefined) {
+    addButton(doc);
+    updateOutlineFontSize(doc, outlineBaseFontSize);
+    renderTree(reader, doc, outline);
+  }
   addBookmarkButton(doc);
-
-  registerOutlineCSS(doc);
-  registerThemeChange(reader._iframeWindow!);
-
-  // Apply dynamic font size for both outline and bookmark
-  updateOutlineFontSize(doc, outlineBaseFontSize);
-  updateBookmarkFontSize(doc, bookmarkBaseFontSize);
-
-  renderTree(reader, doc, joutline);
-  renderBookmarkTree(reader, doc, bookmarks);
-  initEventListener(reader, doc);
-  followOutlinePages(reader, doc);
+  updateBookmarkFontSize(
+    doc,
+    bookmarkInfo?.baseFontSize ?? DEFAULT_BOOKMARK_FONT_SIZE,
+  );
+  renderBookmarkTree(reader, doc, bookmarkInfo?.bookmarks ?? null);
+  cleanups.push(initEventListener(reader, doc));
+  if (outline !== undefined) cleanups.push(followOutlinePages(reader, doc));
 }
 
 export async function registerOutline(tabID: string) {
-  if (!tabID) {
-    ztoolkit.log(`Tab ID is not valid. %{tabID}`);
-    return;
-  }
-  await Zotero.Reader.init();
-  const reader = Zotero.Reader.getByTabID(tabID as string);
+  if (!tabID) return;
   try {
-    await reader._initPromise;
-    ztoolkit.log("Init " + reader._isReaderInitialized);
-    // Only pdf
-    if (reader._item.attachmentContentType != "application/pdf") {
-      ztoolkit.log("Only support PDF reader.");
+    const reader = Zotero.Reader.getByTabID(tabID);
+    if (!reader || reader._item.attachmentContentType !== "application/pdf")
       return;
-    }
-    // This should add a waiting process.
-    // @ts-ignore - not typed
-    const doc = reader._iframeWindow?.document;
-    // ztoolkit.log("registerOutline", new Date().toISOString());
-    await wait.waitUtilAsync(
-      () => {
-        return doc && doc.getElementById("sidebarToggle") ? true : false;
-      },
-      5,
-      5000,
-    );
-    // ztoolkit.log("registerOutline", new Date().toISOString());
-    ztoolkit.log("Sidebar toggle button is ready.");
-    // Sidebar is already opened, add outline.
-    if (doc && doc.getElementById("sidebarContainer")) {
+    await reader._initPromise;
+    if (!addon.data.alive || Zotero.Reader.getByTabID(tabID) !== reader) return;
+    const { doc } = watchSidebar(reader);
+    if (doc.getElementById("sidebarContainer"))
       await addOutlineToReader(reader);
+  } catch (error) {
+    ztoolkit.log("Unable to register outline", error);
+  }
+}
+
+export function unregisterOutlines() {
+  for (const reader of Zotero.Reader._readers ?? []) {
+    const sidebar = sidebars.get(reader);
+    if (!sidebar) continue;
+    try {
+      sidebar.dispose();
+      // Leave a valid native view selected when the plugin is disabled.
+      const view: string | undefined =
+        reader._internalReader?._state?.sidebarView;
+      if (view === "jasminum-outline" || view === "jasminum-bookmarks") {
+        reader.setSidebarView("annotations");
+      }
+    } catch (error) {
+      // A closing tab can already have a dead iframe.
+      ztoolkit.log("Unable to clean up reader sidebar", error);
     }
-    // Click toggle button to open sidebar.
-    doc
-      ?.getElementById("sidebarToggle")
-      ?.addEventListener("click", (ev: Event) => {
-        ztoolkit.log("outline is added by toggle click");
-        void addOutlineToReader(reader).catch((error) =>
-          ztoolkit.log("Unable to initialize outline", error),
-        );
-      });
-  } catch (e) {
-    Zotero.debug(
-      "********************* outline add error *********************",
-    );
-    ztoolkit.log("Error in registerOutline", e);
-    ztoolkit.log(`tabID: ${tabID}`);
-    ztoolkit.log(`reader: ${reader}`);
   }
 }

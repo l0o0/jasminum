@@ -98,12 +98,16 @@ export async function saveBookmarksToJSON(
     bookmarks: bookmarks,
   };
   const bookmarkStr = JSON.stringify(bookmarkInfo);
-  const bookmarkPath = PathUtils.join(
+  const directory = PathUtils.join(
     Zotero.DataDirectory.dir,
     "storage",
     item.key,
-    "jasminum-bookmarks.json",
   );
+  await IOUtils.makeDirectory(directory, {
+    createAncestors: true,
+    ignoreExisting: true,
+  });
+  const bookmarkPath = PathUtils.join(directory, "jasminum-bookmarks.json");
   await Zotero.File.putContentsAsync(bookmarkPath, bookmarkStr);
   ztoolkit.log("Save bookmarks to JSON");
 }
@@ -145,13 +149,6 @@ export async function loadBookmarkInfoFromJSON(
       };
     }
   }
-}
-
-export async function loadBookmarksFromJSON(
-  item: Zotero.Item,
-): Promise<BookmarkNode[] | null> {
-  const info = await loadBookmarkInfoFromJSON(item);
-  return info?.bookmarks ?? null;
 }
 
 export function getBookmarksFromPage(doc?: Document): BookmarkNode[] {

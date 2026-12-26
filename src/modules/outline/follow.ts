@@ -18,8 +18,6 @@ export function outlineIndexForPage(pages: number[], page: number): number {
   return index;
 }
 
-const cleanups = new Set<() => void>();
-
 export function clearOutlineFollowExpansion(doc: Document) {
   const nodes = Array.from(
     doc.querySelectorAll("#root-list .outline-follow-expanded"),
@@ -55,10 +53,6 @@ export function revealOutlineNode(viewport: HTMLElement, node: HTMLElement) {
   else if (row.bottom > bottom) viewport.scrollTop += row.bottom - bottom;
 }
 
-export function stopOutlineFollowing() {
-  for (const cleanup of [...cleanups]) cleanup();
-}
-
 type PDFView = {
   _iframeWindow?: Window & {
     PDFViewerApplication?: { pdfViewer?: { currentPageNumber: number } };
@@ -75,7 +69,7 @@ export function followOutlinePages(
     _lastView?: PDFView;
   };
   const win = doc.defaultView!;
-  const bound = new Map<Element, EventListener>();
+  const bound = new Set<HTMLElement>();
   let timer: number | undefined;
   let last: HTMLElement | undefined;
   let disposed = false;
@@ -115,19 +109,21 @@ export function followOutlinePages(
     if (!disposed && timer === undefined) timer = win.setTimeout(update, 120);
   };
   const bindViews = () => {
-    for (const [container, listener] of bound) {
-      if (!container.isConnected) {
-        container.removeEventListener("scroll", listener);
+    if (disposed) return;
+    // A detached iframe can still have an internally connected viewerContainer.
+    const current = [internal._primaryView, internal._secondaryView].map(
+      (view) => view?._iframeWindow?.document.getElementById("viewerContainer"),
+    );
+    for (const container of bound) {
+      if (!current.includes(container)) {
+        container.removeEventListener("scroll", schedule);
         bound.delete(container);
       }
     }
-    for (const view of [internal._primaryView, internal._secondaryView]) {
-      const container =
-        view?._iframeWindow?.document.getElementById("viewerContainer");
+    for (const container of current) {
       if (!container || bound.has(container)) continue;
-      const listener: EventListener = () => schedule();
-      container.addEventListener("scroll", listener, { passive: true });
-      bound.set(container, listener);
+      container.addEventListener("scroll", schedule, { passive: true });
+      bound.add(container);
     }
   };
   const onClick = (event: Event) => {
@@ -143,22 +139,18 @@ export function followOutlinePages(
   });
   observer.observe(doc.body, { childList: true, subtree: true });
   doc.addEventListener("click", onClick);
-  doc.addEventListener("load", bindViews, true);
-  const cleanup = () => {
+  doc.addEventListener("load", bindViews, { capture: true });
+  bindViews();
+  schedule();
+  return () => {
     disposed = true;
     if (timer !== undefined) win.clearTimeout(timer);
     observer.disconnect();
     clearOutlineFollowExpansion(doc);
-    for (const [container, listener] of bound)
-      container.removeEventListener("scroll", listener);
+    for (const container of bound)
+      container.removeEventListener("scroll", schedule);
     bound.clear();
     doc.removeEventListener("click", onClick);
-    doc.removeEventListener("load", bindViews, true);
-    win.removeEventListener("unload", cleanup);
-    cleanups.delete(cleanup);
+    doc.removeEventListener("load", bindViews, { capture: true });
   };
-  cleanups.add(cleanup);
-  win.addEventListener("unload", cleanup, { once: true });
-  bindViews();
-  schedule();
 }

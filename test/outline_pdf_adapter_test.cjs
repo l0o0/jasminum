@@ -129,7 +129,8 @@ async function main() {
     /geometry/,
   );
   let cache = { info: { schema: 2 }, outline: [] },
-    nativeReads = 0;
+    nativeReads = 0,
+    storageReady = false;
   const outlineAPI = load(
     "src/modules/outline/outline.ts",
     {
@@ -147,12 +148,22 @@ async function main() {
     },
     {
       PathUtils: { join: (...parts) => parts.join("/") },
-      IOUtils: { exists: async () => cache !== null },
+      IOUtils: {
+        exists: async () => cache !== null,
+        makeDirectory: async (path) => {
+          assert.equal(path, "/tmp/storage/KEY");
+          storageReady = true;
+        },
+      },
       Zotero: {
         DataDirectory: { dir: "/tmp" },
         File: {
           getContentsAsync: async () => JSON.stringify(cache),
           putContentsAsync: async (_path, content) => {
+            assert.ok(
+              storageReady,
+              "Create storage before writing the outline",
+            );
             cache = JSON.parse(content);
           },
         },

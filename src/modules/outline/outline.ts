@@ -8,19 +8,17 @@ export const OUTLINE_SCHEMA = 2;
 export const DEFAULT_BASE_FONT_SIZE = 12; // Default base font size for level-1
 
 // Register custom CSS for Jasminum outline
-export function registerOutlineCSS(doc: Document) {
-  ztoolkit.log("** Register css");
-  ztoolkit.UI.appendElement(
-    {
-      tag: "style",
-      namespace: "html",
-      attributes: { type: "text/css" },
-      properties: {
-        textContent: outline_css,
-      },
-    },
-    doc.querySelector("head")!,
-  );
+export function registerOutlineCSS(doc: Document, hideNative: boolean) {
+  const style = doc.createElement("style");
+  style.id = "jasminum-outline-style";
+  style.textContent =
+    outline_css + (hideNative ? "\n#viewOutline { display: none; }" : "");
+  doc.head.append(style);
+  return () => {
+    style.remove();
+    doc.getElementById("jasminum-dynamic-font-size")?.remove();
+    doc.getElementById("jasminum-bookmark-dynamic-font-size")?.remove();
+  };
 }
 
 // Update font size dynamically based on baseFontSize
@@ -54,21 +52,18 @@ export function updateOutlineFontSize(doc: Document, baseFontSize: number) {
 
 // Register for theme update
 export function registerThemeChange(win: Window) {
-  win
-    ?.matchMedia("(prefers-color-scheme: dark)")!
-    .addEventListener("change", (e: MediaQueryListEvent) => {
-      if (e.matches) {
-        win.document.documentElement.setAttribute("data-theme", "dark");
-      } else {
-        win.document.documentElement.setAttribute("data-theme", "light");
-      }
-    });
-
-  // Init theme for outline tree.
-  // 窗口启动时为黑暗主题，将书签主题设置为黑暗模式
-  if (win.matchMedia("(prefers-color-scheme: dark)")!.matches === true) {
-    win.document.documentElement.setAttribute("data-theme", "dark");
-  }
+  const query = win.matchMedia("(prefers-color-scheme: dark)")!;
+  const root = win.document.documentElement;
+  const original = root.getAttribute("data-theme");
+  const update = () =>
+    root.setAttribute("data-theme", query.matches ? "dark" : "light");
+  query.addEventListener("change", update);
+  if (query.matches) update();
+  return () => {
+    query.removeEventListener("change", update);
+    if (original === null) root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", original);
+  };
 }
 
 // Add outline button and outline tree.
@@ -218,12 +213,16 @@ export async function saveOutlineToJSON(
     outline: outline,
   };
   const outlineStr = JSON.stringify(outlineInfo);
-  const outlinePath = PathUtils.join(
+  const directory = PathUtils.join(
     Zotero.DataDirectory.dir,
     "storage",
     item.key,
-    "jasminum-outline.json",
   );
+  await IOUtils.makeDirectory(directory, {
+    createAncestors: true,
+    ignoreExisting: true,
+  });
+  const outlinePath = PathUtils.join(directory, "jasminum-outline.json");
   await Zotero.File.putContentsAsync(outlinePath, outlineStr);
   ztoolkit.log("Save outline to JSON");
 }

@@ -453,10 +453,15 @@ async function main() {
 
   let added,
     initialized = 0,
-    clicked;
+    clicked,
+    sidebarConnected = true;
   const doc = {
     querySelector: () => null,
     getElementById: (id) => ({
+      get isConnected() {
+        return sidebarConnected;
+      },
+      querySelector: () => null,
       replaceChildren() {},
       querySelectorAll() {
         return [];
@@ -592,6 +597,13 @@ async function main() {
     assert.equal(clicked, `j-${kind}-button`);
   }
   assert.equal(initialized, 2);
+  // Closing the sidebar during a save must not make a persisted bookmark fail.
+  clicked = null;
+  sidebarConnected = false;
+  await selection.addSelectionEntry(selectedReader, snapshot, "bookmark");
+  assert.equal(added[0].title, "Heading one");
+  assert.equal(clicked, null);
+
   selectedReader._internalReader._lastView._selectionRanges[0].collapsed = true;
   assert.equal(selection.getSelectedPDFText(selectedReader), null);
   assert.equal(

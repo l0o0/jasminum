@@ -58,89 +58,59 @@ export function initEventListener(
   reader: _ZoteroTypes.ReaderInstance,
   doc: Document,
 ) {
-  // Hide or show side bar
-  function hideShowMyOutlineAndBar(e: Event) {
-    const targetElement = e.target as Element;
-    const button = targetElement.closest("button");
-    if (
-      !button ||
-      ![
-        "j-outline-button",
-        "j-bookmark-button",
-        "viewThumbnail",
-        "viewAnnotations",
-        "viewOutline",
-      ].includes(button.id)
-    )
-      return;
-    for (const id of ["j-outline-button", "j-bookmark-button"]) {
+  const panels = [
+    ["outline", "jasminum-outline"],
+    ["bookmark", "jasminum-bookmarks"],
+  ] as const;
+  const showPanel = (view?: string) => {
+    for (const [kind, id] of panels) {
+      const selected = id === view;
+      const button = doc.getElementById(`j-${kind}-button`);
+      button?.setAttribute("aria-selected", String(selected));
+      button?.classList.toggle("active", selected);
+      doc.getElementById(id)?.classList.toggle("hidden", !selected);
       doc
-        .getElementById(id)
-        ?.setAttribute("aria-selected", String(button.id === id));
+        .getElementById(`j-${kind}-toolbar`)
+        ?.classList.toggle("j-hidden", !selected);
     }
-    ztoolkit.log("click to hide outline/bookmark", targetElement, button);
+  };
+  const onTabClick = (event: Event) => {
+    const id = (event.target as Element).closest("button")?.id;
+    const panel = panels.find(([kind]) => id === `j-${kind}-button`);
+    if (panel) {
+      reader.setSidebarView(panel[1]);
+      showPanel(panel[1]);
+    } else if (
+      id === "viewThumbnail" ||
+      id === "viewAnnotations" ||
+      id === "viewOutline"
+    ) {
+      // Zotero handles its own tabs.
+      showPanel();
+    }
+  };
+  const toolbar = doc.querySelector(
+    "#sidebarContainer > div.sidebar-toolbar > div.start",
+  );
+  toolbar?.addEventListener("click", onTabClick);
+  const detach = () => toolbar?.removeEventListener("click", onTabClick);
 
-    // Enable j outline view
-    if (button.id === "j-outline-button") {
-      ztoolkit.log("jasminum show outline");
-      reader.setSidebarView("jasminum-outline");
-      doc.getElementById("jasminum-outline")?.classList.remove("hidden");
-      doc.getElementById("jasminum-bookmarks")?.classList.add("hidden");
-      doc
-        .getElementById("j-outline-toolbar")
-        ?.classList.toggle("j-hidden", false);
-      doc
-        .getElementById("j-bookmark-toolbar")
-        ?.classList.toggle("j-hidden", true);
-      button.classList.toggle("active", true);
-      doc
-        .getElementById("j-bookmark-button")
-        ?.classList.toggle("active", false);
-    } else if (button.id === "j-bookmark-button") {
-      ztoolkit.log("jasminum show bookmark");
-      reader.setSidebarView("jasminum-bookmarks");
-      doc.getElementById("jasminum-bookmarks")?.classList.remove("hidden");
-      doc.getElementById("jasminum-outline")?.classList.add("hidden");
-      doc
-        .getElementById("j-bookmark-toolbar")
-        ?.classList.toggle("j-hidden", false);
-      doc
-        .getElementById("j-outline-toolbar")
-        ?.classList.toggle("j-hidden", true);
-      button.classList.toggle("active", true);
-      doc.getElementById("j-outline-button")?.classList.toggle("active", false);
-    } else {
-      // Hide both outline and bookmark views
-      ztoolkit.log("hide jasminum views");
-      doc.getElementById("jasminum-outline")?.classList.toggle("hidden", true);
-      doc
-        .getElementById("jasminum-bookmarks")
-        ?.classList.toggle("hidden", true);
-      doc
-        .getElementById("j-outline-toolbar")
-        ?.classList.toggle("j-hidden", true);
-      doc
-        .getElementById("j-bookmark-toolbar")
-        ?.classList.toggle("j-hidden", true);
-      doc.getElementById("j-outline-button")?.classList.toggle("active", false);
-      doc
-        .getElementById("j-bookmark-button")
-        ?.classList.toggle("active", false);
-    }
+  // Zotero retains sidebarView when React recreates the sidebar.
+  const view: string | undefined = reader._internalReader?._state?.sidebarView;
+  if (view && panels.some(([, id]) => view === id)) {
+    if (doc.getElementById(view)) showPanel(view);
+    else reader.setSidebarView("annotations");
   }
-  // 给默认按钮添加事件，避免切换面板时异常
-  doc
-    .querySelector("#sidebarContainer > div.sidebar-toolbar > div.start")
-    ?.addEventListener("click", hideShowMyOutlineAndBar);
+
+  initBookmarkEventListeners(doc);
 
   const treeContainer = doc.getElementById("j-outline-viewer");
-  if (!treeContainer) return;
+  if (!treeContainer) return detach;
 
   // 节点展开/折叠事件，选中节点
   treeContainer // 节点点击选择事件
     .addEventListener("click", async (e: Event) => {
       const target = e.target as HTMLElement;
-      ztoolkit.log("click container", e.target);
       // 检查是否点击的是展开/折叠图标
       const spanElement = target.closest("span");
       if (spanElement && spanElement.classList.contains("expander")) {
@@ -220,15 +190,23 @@ export function initEventListener(
     (ev) => void handleKeydownEvent(ev, reader),
   );
 
-  // 点击书签跳转到具体页码
+  // 字体大小调整按钮事件
+  doc
+    .getElementById("j-outline-zoom-in")
+    ?.addEventListener("click", handleFontSizeIncrease);
+  doc
+    .getElementById("j-outline-zoom-out")
+    ?.addEventListener("click", handleFontSizeDecrease);
+  return detach;
+}
 
+function initBookmarkEventListeners(doc: Document) {
   // 书签相关事件处理
   const bookmarkContainer = doc.getElementById("j-bookmark-viewer");
   if (bookmarkContainer) {
     // 书签点击选择和跳转事件
     bookmarkContainer.addEventListener("click", async (e: Event) => {
       const target = e.target as HTMLElement;
-      ztoolkit.log("click bookmark container", e.target);
 
       // 书签选择和跳转
       if (target.closest(".bookmark-node")) {
@@ -266,14 +244,6 @@ export function initEventListener(
   doc
     .getElementById("j-bookmark-delete")
     ?.addEventListener("click", deleteSelectedBookmarkNode);
-
-  // 字体大小调整按钮事件
-  doc
-    .getElementById("j-outline-zoom-in")
-    ?.addEventListener("click", handleFontSizeIncrease);
-  doc
-    .getElementById("j-outline-zoom-out")
-    ?.addEventListener("click", handleFontSizeDecrease);
 }
 
 // 为节点添加事件监听，以下为事件处理函数

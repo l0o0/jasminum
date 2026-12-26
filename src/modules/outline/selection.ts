@@ -101,6 +101,11 @@ export async function addSelectionEntry(
   const { text, position } = snapshot;
   const [x, , , y] = position.rects[0];
   const location = { title: text, page: position.pageIndex + 1, x, y };
+  const root = doc.getElementById(
+    kind === "bookmark" ? "bookmark-root-list" : "root-list",
+  );
+  const button = doc.getElementById(`j-${kind}-button`);
+  if (!root || !button) throw new Error(`${kind} sidebar is unavailable`);
   if (kind === "bookmark") {
     const bookmarks = getBookmarksFromPage(doc);
     const node: BookmarkNode = {
@@ -111,18 +116,19 @@ export async function addSelectionEntry(
       color: DEFAULT_BOOKMARK_COLORS[0],
     };
     await saveBookmarksToJSON(reader._item, [...bookmarks, node]);
-    doc.querySelector(".empty-bookmark-prompt")?.remove();
-    createBookmarkNodes([node], doc.getElementById("bookmark-root-list")!, doc);
-    doc.getElementById("j-bookmark-button")!.click();
+    if (!root.isConnected) return;
+    root.querySelector(".empty-bookmark-prompt")?.remove();
+    createBookmarkNodes([node], root, doc);
+    button.click();
   } else {
     const node: OutlineNode = { ...location, level: 1, children: [] };
     const outline = getOutlineFromPage(doc);
     const index = insertOutlineByPage(outline, node);
     await saveOutlineToJSON(reader._item, outline);
-    const root = doc.getElementById("root-list")!;
+    if (!root.isConnected) return;
     root.replaceChildren();
     createTreeNodes(outline, root, doc);
-    doc.getElementById("j-outline-button")!.click();
+    button.click();
     const inserted = root.querySelectorAll<HTMLElement>(".tree-node")[index];
     if (inserted) {
       inserted.classList.add("node-selected");

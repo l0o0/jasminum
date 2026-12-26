@@ -18,8 +18,9 @@ function initZToolkit(_ztoolkit: ReturnType<typeof createZToolkit>) {
   const env = __env__;
   _ztoolkit.basicOptions.log.prefix = `[${config.addonName}]`;
   _ztoolkit.basicOptions.log.disableConsole = false;
-  _ztoolkit.UI.basicOptions.ui.enableElementJSONLog = true;
-  _ztoolkit.UI.basicOptions.ui.enableElementDOMLog = true;
+  // Logging live DOM nodes can retain closed PDF readers in the console cache.
+  _ztoolkit.UI.basicOptions.ui.enableElementJSONLog = false;
+  _ztoolkit.UI.basicOptions.ui.enableElementDOMLog = false;
   _ztoolkit.basicOptions.debug.disableDebugBridgePassword =
     __env__ === "development";
   _ztoolkit.basicOptions.api.pluginID = config.addonID;

@@ -144,6 +144,12 @@ export function registerTab() {
     onSelectionContextMenu,
     config.addonID,
   );
+  // Restored tabs can finish rendering before the plugin registers its listener.
+  if (getPref("enableBookmark")) {
+    for (const reader of Zotero.Reader._readers ?? []) {
+      if (reader.tabID) void registerOutline(reader.tabID);
+    }
+  }
 }
 
 async function tabRegisterCallback(event: any) {

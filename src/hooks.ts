@@ -1,4 +1,4 @@
-import { stopOutlineFollowing } from "./modules/outline/follow";
+import { unregisterOutlines } from "./modules/outline";
 import { MetadataTask } from "./modules/metadata/task";
 import { config } from "../package.json";
 import { initLocale } from "./utils/locale";
@@ -69,7 +69,7 @@ async function onMainWindowLoad(win: Window): Promise<void> {
 }
 
 function onShutdown(): void {
-  stopOutlineFollowing();
+  unregisterOutlines();
   stopOutlineTasks();
   for (const task of addon.taskRunner.tasks)
     if (task instanceof MetadataTask) task.stop();

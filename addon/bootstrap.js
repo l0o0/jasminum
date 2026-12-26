@@ -50,7 +50,7 @@ async function onMainWindowLoad({ window }, reason) {
 }
 
 async function onMainWindowUnload({ window }, reason) {
-  Zotero.__addonInstance__?.hooks.onMainWindowUnload(window);
+  Zotero.__addonInstance__?.hooks.onMainWindowUnload?.(window);
 }
 
 function shutdown({ id, version, resourceURI, rootURI }, reason) {
@@ -69,8 +69,7 @@ function shutdown({ id, version, resourceURI, rootURI }, reason) {
     .getService(Components.interfaces.nsIStringBundleService)
     .flushBundles();
 
-  Cu.unload(`${rootURI}/chrome/content/scripts/__addonRef__.js`);
-
+  // The bundle is a subscript, not a JSM. New Gecko versions have no Cu.unload.
   if (chromeHandle) {
     chromeHandle.destruct();
     chromeHandle = null;
